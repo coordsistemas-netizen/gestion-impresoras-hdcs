@@ -631,8 +631,7 @@
       } else {
         lineas.push("Estado de stock: todos los modelos están por encima de su mínimo configurado.");
       }
-      return lineas.join("
-");
+      return lineas.join("\\n");
     }
 
     async function copiarResumenContratista() {
