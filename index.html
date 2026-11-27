@@ -41,6 +41,11 @@
       border-radius: 6px;
       border: 1px solid var(--border);
     }
+    input:disabled, select:disabled, textarea:disabled {
+      background: #f3f4f6;
+      color: #6b7280;
+      cursor: not-allowed;
+    }
     button {
       background: var(--primary);
       color: #fff;
@@ -114,9 +119,23 @@
       margin-bottom: 10px;
     }
     .alert-header h2 { margin: 0; font-size: 1rem; }
+    .stock-config-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .stock-config-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 6px;
+    }
     .stock-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
       gap: 10px;
       margin-bottom: 12px;
     }
@@ -190,14 +209,26 @@
       <div class="alert-header">
         <div>
           <h2>Tablero de Stock, Faltantes y Novedades para Surtilaser</h2>
-          <small style="color:var(--muted);">Calcula saldo real (Ingresos menos Cambios/Retiros), alerta cuando hay faltantes o stock bajo (&le; 2 unidades) y avisa movimientos recientes.</small>
+          <small style="color:var(--muted);">Define el stock objetivo y el mínimo de alerta para cada modelo de tóner; el sistema calcula el saldo real y cuánto pedir para completar el stock.</small>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <label for="umbralStock" style="font-size:0.82rem; font-weight:600; color:var(--muted);">Alerta stock &le;</label>
-          <input id="umbralStock" type="number" min="0" value="2" style="width:68px;" oninput="renderAlertasToner()" />
           <button type="button" class="secondary" onclick="copiarResumenContratista()">Copiar aviso para Surtilaser</button>
         </div>
       </div>
+
+      <div class="stock-config-box">
+        <strong style="font-size:0.85rem;">Configurar stock objetivo y mínimo por modelo de tóner:</strong>
+        <div class="stock-config-row">
+          <input id="cfgModeloToner" type="text" placeholder="Modelo (ej. 55X, 64X, 78A)" style="width:180px;" />
+          <label style="font-size:0.8rem; color:var(--muted);">Stock ideal:</label>
+          <input id="cfgStockIdeal" type="number" min="1" value="6" style="width:76px;" />
+          <label style="font-size:0.8rem; color:var(--muted);">Alerta mínimo:</label>
+          <input id="cfgStockMin" type="number" min="0" value="2" style="width:76px;" />
+          <button type="button" onclick="guardarStockModelo()">Guardar stock del modelo</button>
+        </div>
+        <div id="mensajeStockCfg" class="msg"></div>
+      </div>
+
       <div id="tarjetasStockToner" class="stock-grid"></div>
       <div class="feed-box">
         <strong style="font-size:0.86rem;">Últimos movimientos y alertas activas:</strong>
@@ -227,7 +258,7 @@
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
           <h2 id="tablaTitulo" style="margin:0;">Registros</h2>
-          <input id="buscador" type="text" placeholder="Buscar por remisión, modelo o responsable..." oninput="renderTabla()" style="min-width:240px;" />
+          <input id="buscador" type="text" placeholder="Buscar por remisión, modelo, área o responsable..." oninput="renderTabla()" style="min-width:240px;" />
         </div>
         <div class="table-wrap">
           <table id="tablaDatos"></table>
@@ -239,6 +270,7 @@
   <script>
     // PEGA AQUI LA URL TERMINADA EN /exec DE TU GOOGLE APPS SCRIPT
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3C_Z9mRLu7MvGXcvPbK1qwoW-5YFlt5uEScuEdFqQyI38z5l2SFb9D7VqjRsOQpLp/exec";
+    const STORAGE_STOCK_KEY = "hdcs_stock_toner_config_v1";
 
     const RESPONSABLES_ARCHIVO = [
       "",
@@ -248,6 +280,22 @@
       "DAIRO CARDONA",
       "EDUARDO PÉREZ",
       "Otro"
+    ];
+
+    const AREAS_HOSPITAL = [
+      "",
+      "URGENCIAS",
+      "HOSPITALIZACIÓN",
+      "CONSULTA EXTERNA",
+      "LABORATORIO CLÍNICO",
+      "FARMACIA",
+      "IMAGENOLOGÍA / RX",
+      "FACTURACIÓN / CARTERA",
+      "ADMISIONES",
+      "SISTEMAS",
+      "ADMINISTRACIÓN / GERENCIA",
+      "ALMACÉN",
+      "Otra área"
     ];
 
     const ESQUEMA = {
@@ -282,7 +330,8 @@
         { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso", "Cambio"] },
         { name: "modelo_toner", label: "Modelo tóner", type: "text", required: true },
         { name: "cantidad", label: "Cantidad", type: "number", required: true },
-        { name: "remision", label: "N° Remisión contratista", type: "text" },
+        { name: "remision", label: "N° Remisión entrada contratista", type: "text" },
+        { name: "area", label: "Área (solo en Cambio)", type: "select", options: AREAS_HOSPITAL, onlyWhenCambio: true, requiredWhenCambio: true },
         { name: "estado_remision", label: "Estado remisión", type: "select", options: ["Con Remisión", "Pendiente Remisión", "N/A - Consumo"] },
         { name: "responsable", label: "Responsable (recepción / gestión)", type: "select", options: RESPONSABLES_ARCHIVO },
         { name: "gestion_contratista", label: "Gestión Surtilaser", type: "text" },
@@ -313,12 +362,56 @@
     let pestanaActual = "Impresoras";
     let idEnEdicion = null;
     let ultimoMovimientoToner = null;
+    let configStockToner = cargarConfigStock();
     let estadoDatos = {
       Impresoras: [],
       Movimientos_Equipos: [],
       Kardex_Toner: [],
       Fusores: []
     };
+
+    function cargarConfigStock() {
+      try {
+        const raw = localStorage.getItem(STORAGE_STOCK_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function guardarConfigStockLocal() {
+      try {
+        localStorage.setItem(STORAGE_STOCK_KEY, JSON.stringify(configStockToner));
+      } catch (e) {}
+    }
+
+    function guardarStockModelo() {
+      const modelo = document.getElementById("cfgModeloToner").value.trim().toUpperCase();
+      const ideal = Math.max(1, Number(document.getElementById("cfgStockIdeal").value || 6));
+      const minimo = Math.max(0, Number(document.getElementById("cfgStockMin").value || 2));
+      const msg = document.getElementById("mensajeStockCfg");
+
+      if (!modelo) {
+        msg.textContent = "Escribe el modelo de tóner (por ejemplo 55X o 64X).";
+        return;
+      }
+
+      configStockToner[modelo] = { ideal: ideal, minimo: minimo };
+      guardarConfigStockLocal();
+      msg.textContent = `Stock guardado para ${modelo}: Ideal ${ideal} und · Alerta mínima ≤ ${minimo} und.`;
+      document.getElementById("cfgModeloToner").value = "";
+      renderAlertasToner();
+      renderBannerContratista();
+    }
+
+    function precargarModeloEnConfig(modelo) {
+      const m = String(modelo || "").trim().toUpperCase();
+      const cfg = configStockToner[m] || { ideal: 6, minimo: 2 };
+      document.getElementById("cfgModeloToner").value = m;
+      document.getElementById("cfgStockIdeal").value = cfg.ideal;
+      document.getElementById("cfgStockMin").value = cfg.minimo;
+      document.getElementById("mensajeStockCfg").textContent = `Editando stock de ${m}. Ajusta valores y pulsa "Guardar stock del modelo".`;
+    }
 
     function hoyISO() {
       return new Date().toISOString().slice(0, 10);
@@ -358,17 +451,40 @@
 
     function calcularSaldosToner() {
       const saldos = {};
+
+      Object.keys(configStockToner || {}).forEach(modelo => {
+        const m = String(modelo).trim().toUpperCase();
+        if (!m) return;
+        const cfg = configStockToner[m] || { ideal: 6, minimo: 2 };
+        saldos[m] = {
+          modelo: m,
+          ingresos: 0,
+          salidas: 0,
+          saldo: 0,
+          ideal: Number(cfg.ideal ?? 6),
+          minimo: Number(cfg.minimo ?? 2),
+          faltanteParaIdeal: Number(cfg.ideal ?? 6),
+          pendientesRemision: 0,
+          ultimoMovimiento: ""
+        };
+      });
+
       (estadoDatos.Kardex_Toner || []).forEach(row => {
         const modelo = String(row.modelo_toner || "").trim().toUpperCase();
         if (!modelo) return;
         const cant = Number(row.cantidad || 0);
         const tipo = String(row.tipo_movimiento || "").trim();
+        const cfg = configStockToner[modelo] || { ideal: 6, minimo: 2 };
+
         if (!saldos[modelo]) {
           saldos[modelo] = {
             modelo: modelo,
             ingresos: 0,
             salidas: 0,
             saldo: 0,
+            ideal: Number(cfg.ideal ?? 6),
+            minimo: Number(cfg.minimo ?? 2),
+            faltanteParaIdeal: Number(cfg.ideal ?? 6),
             pendientesRemision: 0,
             ultimoMovimiento: ""
           };
@@ -379,12 +495,14 @@
           saldos[modelo].salidas += cant;
         }
         saldos[modelo].saldo = saldos[modelo].ingresos - saldos[modelo].salidas;
+        saldos[modelo].faltanteParaIdeal = Math.max(0, saldos[modelo].ideal - saldos[modelo].saldo);
         if (String(row.estado_remision || "").includes("Pendiente")) {
           saldos[modelo].pendientesRemision += 1;
         }
         const fechaStr = String(row.fecha || "").slice(0, 10);
         saldos[modelo].ultimoMovimiento = `${fechaStr} (${tipo} ${cant})`;
       });
+
       return Object.values(saldos).sort((a, b) => a.saldo - b.saldo);
     }
 
@@ -392,22 +510,23 @@
       const rol = document.getElementById("rolSelect").value;
       const banner = document.getElementById("bannerContratista");
       const saldos = calcularSaldosToner();
-      const umbral = Number(document.getElementById("umbralStock")?.value ?? 2);
-      const faltantes = saldos.filter(s => s.saldo <= umbral);
+      const faltantes = saldos.filter(s => s.saldo <= s.minimo);
       const pendientes = (estadoDatos.Kardex_Toner || []).filter(r => String(r.estado_remision || "").includes("Pendiente")).length;
 
       if (rol === "Contratista Surtilaser" || pestanaActual === "Kardex_Toner") {
         let partes = [];
         if (faltantes.length > 0) {
-          partes.push(`<strong>Alerta de tóner para reposición:</strong> ${faltantes.map(f => `${f.modelo} (Saldo: ${f.saldo})`).join(", ")}`);
+          partes.push(
+            `<strong>Alerta de tóner para Surtilaser:</strong> ${faltantes.map(f => `${f.modelo} (Saldo: ${f.saldo}/${f.ideal}, pedir ${f.faltanteParaIdeal})`).join(", ")}`
+          );
         } else {
-          partes.push("Sin alertas críticas de stock bajo en tóner.");
+          partes.push("Stock de tóner dentro de los mínimos definidos.");
         }
         if (pendientes > 0) {
           partes.push(`<strong>Remisiones pendientes:</strong> ${pendientes}`);
         }
         if (ultimoMovimientoToner) {
-          partes.push(`<strong>Último movimiento reportado:</strong> ${ultimoMovimientoToner.tipo_movimiento} de ${ultimoMovimientoToner.cantidad} und de ${ultimoMovimientoToner.modelo_toner} (${ultimoMovimientoToner.fecha})`);
+          partes.push(`<strong>Último movimiento:</strong> ${ultimoMovimientoToner.tipo_movimiento} de ${ultimoMovimientoToner.cantidad} und de ${ultimoMovimientoToner.modelo_toner} (${ultimoMovimientoToner.fecha})`);
         }
         banner.innerHTML = partes.join(" &nbsp;|&nbsp; ");
         banner.style.display = "block";
@@ -425,12 +544,11 @@
       }
       panel.style.display = "block";
 
-      const umbral = Number(document.getElementById("umbralStock").value ?? 2);
       const saldos = calcularSaldosToner();
       const grid = document.getElementById("tarjetasStockToner");
 
       if (saldos.length === 0) {
-        grid.innerHTML = `<div style="color:var(--muted); font-size:0.86rem;">Aún no hay movimientos de tóner registrados para calcular existencias.</div>`;
+        grid.innerHTML = `<div style="color:var(--muted); font-size:0.86rem;">Configura un modelo arriba o registra movimientos de tóner para ver su stock y alertas.</div>`;
       } else {
         grid.innerHTML = saldos.map(item => {
           let cls = "healthy";
@@ -440,7 +558,7 @@
             cls = "critical";
             badgeText = "AGOTADO / FALTANTE";
             badgeCls = "b-danger";
-          } else if (item.saldo <= umbral) {
+          } else if (item.saldo <= item.minimo) {
             cls = "low";
             badgeText = "PEDIR REPOSICIÓN";
             badgeCls = "b-warn";
@@ -451,9 +569,13 @@
                 <span class="stock-model">${escapeHtml(item.modelo)}</span>
                 <span class="badge ${badgeCls}">${badgeText}</span>
               </div>
-              <div class="stock-qty">${item.saldo} <span style="font-size:0.8rem; font-weight:600;">und disponibles</span></div>
+              <div class="stock-qty">${item.saldo} <span style="font-size:0.8rem; font-weight:600;">/ ${item.ideal} und stock</span></div>
+              <div class="stock-meta">Mínimo alerta: &le; ${item.minimo} · Faltante ideal: ${item.faltanteParaIdeal} und</div>
               <div class="stock-meta">Ingresos: ${item.ingresos} | Cambios/Salidas: ${item.salidas}</div>
               <div class="stock-meta">Último: ${escapeHtml(item.ultimoMovimiento || "-")}</div>
+              <div style="margin-top:6px;">
+                <button type="button" class="secondary" style="padding:4px 8px; font-size:0.76rem;" onclick="precargarModeloEnConfig('${escapeHtml(item.modelo)}')">Ajustar stock</button>
+              </div>
             </div>
           `;
         }).join("");
@@ -470,6 +592,7 @@
           const modelo = r.modelo_toner || "";
           const cant = r.cantidad || 0;
           const resp = r.responsable || "Sin responsable";
+          const areaTxt = r.area ? ` · Área: ${r.area}` : "";
           const rem = r.remision ? `Remisión: ${r.remision}` : "Sin remisión";
           const esPendiente = String(r.estado_remision || "").includes("Pendiente");
           const tag = esPendiente
@@ -479,7 +602,7 @@
             <div class="feed-item">
               <div>
                 <strong>${escapeHtml(fecha)}</strong> — <strong>${escapeHtml(tipo)}</strong> de <strong>${escapeHtml(String(cant))}</strong> und de <strong>${escapeHtml(modelo)}</strong>
-                <span style="color:var(--muted);">(${escapeHtml(rem)} · Resp: ${escapeHtml(resp)})</span>
+                <span style="color:var(--muted);">(${escapeHtml(rem)}${escapeHtml(areaTxt)} · Resp: ${escapeHtml(resp)})</span>
               </div>
               <div>${tag}</div>
             </div>
@@ -489,27 +612,27 @@
     }
 
     function construirTextoAvisoContratista() {
-      const umbral = Number(document.getElementById("umbralStock")?.value ?? 2);
       const saldos = calcularSaldosToner();
-      const alertas = saldos.filter(s => s.saldo <= umbral);
+      const alertas = saldos.filter(s => s.saldo <= s.minimo);
       const lineas = [
         "AVISO SURTILASER - CONTROL DE TÓNER (HDCS)",
         `Fecha corte: ${hoyISO()}`
       ];
       if (ultimoMovimientoToner) {
         lineas.push(
-          `Último movimiento: ${ultimoMovimientoToner.tipo_movimiento} | Modelo: ${ultimoMovimientoToner.modelo_toner} | Cantidad: ${ultimoMovimientoToner.cantidad} | Resp: ${ultimoMovimientoToner.responsable || "-"}`
+          `Último movimiento: ${ultimoMovimientoToner.tipo_movimiento} | Modelo: ${ultimoMovimientoToner.modelo_toner} | Cantidad: ${ultimoMovimientoToner.cantidad}${ultimoMovimientoToner.area ? " | Área: " + ultimoMovimientoToner.area : ""} | Resp: ${ultimoMovimientoToner.responsable || "-"}`
         );
       }
       if (alertas.length > 0) {
-        lineas.push("Tóners con faltante o stock bajo:");
+        lineas.push("Tóners con faltante o por debajo del stock mínimo:");
         alertas.forEach(a => {
-          lineas.push(`- ${a.modelo}: saldo actual ${a.saldo} und (Ingresos: ${a.ingresos}, Cambios/Salidas: ${a.salidas})`);
+          lineas.push(`- ${a.modelo}: saldo ${a.saldo}/${a.ideal} und (Mínimo: ${a.minimo}, Sugerido pedir: ${a.faltanteParaIdeal} und)`);
         });
       } else {
-        lineas.push("Estado de stock: sin modelos por debajo del umbral configurado.");
+        lineas.push("Estado de stock: todos los modelos están por encima de su mínimo configurado.");
       }
-      return lineas.join("\n");
+      return lineas.join("
+");
     }
 
     async function copiarResumenContratista() {
@@ -520,6 +643,49 @@
         msgEl.textContent = "Aviso copiado al portapapeles listo para enviar a Surtilaser.";
       } catch (e) {
         msgEl.textContent = texto;
+      }
+    }
+
+    function aplicarReglasMovimientoToner() {
+      if (pestanaActual !== "Kardex_Toner") return;
+      const form = document.getElementById("registroForm");
+      if (!form) return;
+
+      const tipoEl = form.querySelector('[name="tipo_movimiento"]');
+      const cantEl = form.querySelector('[name="cantidad"]');
+      const remEl = form.querySelector('[name="remision"]');
+      const areaEl = form.querySelector('[name="area"]');
+      const areaWrapper = areaEl ? areaEl.closest(".field") : null;
+
+      if (!tipoEl) return;
+      const esCambio = tipoEl.value === "Cambio";
+
+      if (areaWrapper && areaEl) {
+        areaWrapper.style.display = esCambio ? "block" : "none";
+        areaEl.disabled = !esCambio;
+        areaEl.required = esCambio;
+        if (!esCambio) {
+          areaEl.value = "";
+        }
+      }
+
+      if (cantEl) {
+        if (esCambio) {
+          cantEl.value = 1;
+          cantEl.readOnly = true;
+        } else {
+          cantEl.readOnly = false;
+          if (String(cantEl.value) === "1" && !idEnEdicion) {
+            cantEl.value = "";
+          }
+        }
+      }
+
+      if (remEl) {
+        remEl.disabled = esCambio;
+        if (esCambio) {
+          remEl.value = "";
+        }
       }
     }
 
@@ -550,7 +716,7 @@
         }
 
         const soloLecturaContratista = rol === "Contratista Surtilaser" &&
-          !["remision", "estado_remision", "gestion_contratista", "estado_ticket", "responsable", "responsable_hospital"].includes(c.name);
+          !["remision", "estado_remision", "gestion_contratista", "estado_ticket", "responsable", "responsable_hospital", "area"].includes(c.name);
 
         let inputEl;
         if (c.type === "select") {
@@ -580,9 +746,15 @@
         if (c.required) inputEl.required = true;
         if (soloLecturaContratista) inputEl.disabled = true;
 
+        if (pestanaActual === "Kardex_Toner" && c.name === "tipo_movimiento") {
+          inputEl.addEventListener("change", aplicarReglasMovimientoToner);
+        }
+
         div.appendChild(inputEl);
         cont.appendChild(div);
       });
+
+      aplicarReglasMovimientoToner();
     }
 
     function limpiarFormulario() {
@@ -649,6 +821,13 @@
       form.querySelectorAll("input, select, textarea").forEach(el => {
         if (el.name) record[el.name] = el.value;
       });
+
+      if (pestanaActual === "Kardex_Toner" && record.tipo_movimiento === "Cambio") {
+        record.cantidad = 1;
+        record.remision = "";
+      } else if (pestanaActual === "Kardex_Toner" && record.tipo_movimiento === "Ingreso") {
+        record.area = "";
+      }
 
       record.id = idEnEdicion ? idEnEdicion : generarIdAutomatico();
 
