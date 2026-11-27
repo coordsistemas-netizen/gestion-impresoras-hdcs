@@ -135,7 +135,7 @@
 
     <div class="grid">
       <div class="card">
-        <h2 id="formTitulo">Registrar / Actualizar Equipo</h2>
+        <h2 id="formTitulo">Registrar / Actualizar</h2>
         <form id="registroForm" onsubmit="guardarFormulario(event)">
           <div id="camposDinamicos"></div>
           <button type="submit" id="btnGuardar" style="width:100%; margin-top:6px;">Guardar en Google Drive</button>
@@ -158,11 +158,21 @@
 
   <script>
     // PEGA AQUI LA URL TERMINADA EN /exec DE TU GOOGLE APPS SCRIPT
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3C_Z9mRLu7MvGXcvPbK1qwoW-5YFlt5uEScuEdFqQyI38z5l2SFb9D7VqjRsOQpLp/exec";
+    const APPS_SCRIPT_URL = "";
+
+    const RESPONSABLES_ARCHIVO = [
+      "",
+      "MANUEL SAAVEDRA",
+      "JOBAR OTERO",
+      "JHON FABER NARVÁEZ",
+      "DAIRO CARDONA",
+      "EDUARDO PÉREZ",
+      "Otro"
+    ];
 
     const ESQUEMA = {
       Impresoras: [
-        { name: "id", label: "ID (ej. EQ-01)", type: "text", required: true },
+        { name: "id", label: "ID (automático si se deja vacío)", type: "text", required: false, prefix: "EQ" },
         { name: "tipo", label: "Tipo", type: "text", value: "IMPRESORA" },
         { name: "marca", label: "Marca", type: "text", value: "HP" },
         { name: "modelo", label: "Modelo", type: "text", required: true },
@@ -173,47 +183,47 @@
         { name: "consumible", label: "Consumible (ej. TONER 55X)", type: "text" },
         { name: "foto_url", label: "URL de Foto (Google Drive / Imagen)", type: "text" },
         { name: "fecha_movimiento", label: "Fecha movimiento", type: "date" },
-        { name: "responsable", label: "Responsable", type: "text" },
+        { name: "responsable", label: "Responsable", type: "select", options: RESPONSABLES_ARCHIVO },
         { name: "observaciones", label: "Observaciones", type: "textarea" }
       ],
       Movimientos_Equipos: [
-        { name: "id", label: "ID Movimiento (ej. MOV-01)", type: "text", required: true },
+        { name: "id", label: "ID Movimiento (automático si se deja vacío)", type: "text", required: false, prefix: "MOV" },
         { name: "fecha", label: "Fecha exacta", type: "date", required: true },
         { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso Contratista", "Retiro Contratista", "Traslado Interno", "Daño / Falla"] },
         { name: "serial", label: "Serial / Activo equipo", type: "text", required: true },
         { name: "marca_modelo", label: "Marca y modelo", type: "text", required: true },
-        { name: "area_destino", label: "Área origen / destino", type: "text", required: true },
-        { name: "remision", label: "N° Remisión o Acta", type: "text", required: true },
+        { name: "area_destino", label: "Área origen / destino", type: "text" },
+        { name: "remision", label: "N° Remisión o Acta", type: "text" },
         { name: "estado_ticket", label: "Estado ticket", type: "select", options: ["Abierto", "En gestión contratista", "Cerrado"] },
-        { name: "responsable_hospital", label: "Responsable hospital", type: "text" },
+        { name: "responsable_hospital", label: "Responsable", type: "select", options: RESPONSABLES_ARCHIVO },
         { name: "gestion_contratista", label: "Respuesta / Gestión Surtilaser", type: "textarea" },
         { name: "motivo", label: "Motivo / Diagnóstico", type: "textarea" }
       ],
       Kardex_Toner: [
-        { name: "id", label: "ID Registro (ej. TON-01)", type: "text", required: true },
+        { name: "id", label: "ID Registro (automático si se deja vacío)", type: "text", required: false, prefix: "TON" },
         { name: "fecha", label: "Fecha", type: "date", required: true },
         { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso", "Cambio"] },
         { name: "modelo_toner", label: "Modelo tóner", type: "text", required: true },
         { name: "cantidad", label: "Cantidad", type: "number", required: true },
         { name: "remision", label: "N° Remisión contratista", type: "text" },
         { name: "estado_remision", label: "Estado remisión", type: "select", options: ["Con Remisión", "Pendiente Remisión", "N/A - Consumo"] },
-        { name: "serial_impresora", label: "Serial impresora", type: "text" },
-        { name: "area", label: "Área", type: "text", required: true },
-        { name: "responsable", label: "Responsable", type: "text" },
+        { name: "responsable", label: "Responsable (recepción / gestión)", type: "select", options: RESPONSABLES_ARCHIVO },
+        { name: "serial_impresora", label: "Serial impresora (opcional)", type: "text", required: false },
+        { name: "area", label: "Área (opcional en ingreso)", type: "text", required: false },
         { name: "gestion_contratista", label: "Gestión Surtilaser", type: "text" },
         { name: "observaciones", label: "Observaciones", type: "textarea" }
       ],
       Fusores: [
-        { name: "id", label: "ID Registro (ej. FUS-01)", type: "text", required: true },
+        { name: "id", label: "ID Registro (automático si se deja vacío)", type: "text", required: false, prefix: "FUS" },
         { name: "fecha", label: "Fecha", type: "date", required: true },
         { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso", "Cambio", "Devolución Contratista"] },
         { name: "modelo_fusor", label: "Modelo fusor", type: "text", required: true },
         { name: "cantidad", label: "Cantidad", type: "number", required: true },
         { name: "estado_pieza", label: "Estado pieza", type: "select", options: ["Bueno", "Malo"] },
         { name: "remision", label: "N° Remisión", type: "text" },
-        { name: "serial_impresora", label: "Serial impresora", type: "text" },
-        { name: "area", label: "Área", type: "text" },
-        { name: "responsable", label: "Responsable", type: "text" },
+        { name: "responsable", label: "Responsable", type: "select", options: RESPONSABLES_ARCHIVO },
+        { name: "serial_impresora", label: "Serial impresora (opcional)", type: "text", required: false },
+        { name: "area", label: "Área (opcional)", type: "text", required: false },
         { name: "gestion_contratista", label: "Gestión Surtilaser", type: "text" },
         { name: "observaciones", label: "Observaciones", type: "textarea" }
       ]
@@ -226,6 +236,17 @@
       Kardex_Toner: [],
       Fusores: []
     };
+
+    function hoyISO() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function generarIdAutomatico() {
+      const cfg = ESQUEMA[pestanaActual]?.find(c => c.name === "id");
+      const prefijo = (cfg && cfg.prefix) || "REG";
+      const stamp = Date.now().toString().slice(-6);
+      return `${prefijo}-${stamp}`;
+    }
 
     function seleccionarPestana(nombre) {
       pestanaActual = nombre;
@@ -255,20 +276,24 @@
         lbl.textContent = c.label + (c.required ? " *" : "");
         div.appendChild(lbl);
 
-        const valorInicial = registroEditar && registroEditar[c.name] !== undefined
+        let valorInicial = registroEditar && registroEditar[c.name] !== undefined
           ? registroEditar[c.name]
-          : (c.value || "");
+          : (c.value !== undefined ? c.value : (c.type === "date" ? hoyISO() : ""));
 
         const soloLecturaContratista = rol === "Contratista Surtilaser" &&
-          !["id", "remision", "estado_remision", "gestion_contratista", "estado_ticket"].includes(c.name);
+          !["id", "remision", "estado_remision", "gestion_contratista", "estado_ticket", "responsable", "responsable_hospital"].includes(c.name);
 
         let inputEl;
         if (c.type === "select") {
           inputEl = document.createElement("select");
-          (c.options || []).forEach(opt => {
+          const opciones = [...(c.options || [])];
+          if (valorInicial && !opciones.includes(String(valorInicial))) {
+            opciones.unshift(String(valorInicial));
+          }
+          opciones.forEach(opt => {
             const o = document.createElement("option");
             o.value = opt;
-            o.textContent = opt;
+            o.textContent = opt === "" ? "-- Seleccionar --" : opt;
             if (String(valorInicial) === opt) o.selected = true;
             inputEl.appendChild(o);
           });
@@ -350,6 +375,10 @@
         if (el.name) record[el.name] = el.value;
       });
 
+      if (!String(record.id || "").trim()) {
+        record.id = generarIdAutomatico();
+      }
+
       const lista = estadoDatos[pestanaActual] || [];
       const idxExistente = lista.findIndex(item => String(item.id).trim() === String(record.id).trim());
       if (idxExistente >= 0) {
@@ -361,7 +390,7 @@
       renderTabla();
 
       if (!APPS_SCRIPT_URL) {
-        document.getElementById("mensajeEstado").textContent = "Guardado localmente (configura APPS_SCRIPT_URL para guardar en Google Drive).";
+        document.getElementById("mensajeEstado").textContent = `Guardado localmente con ID ${record.id} (configura APPS_SCRIPT_URL para Google Drive).`;
         return;
       }
 
@@ -378,7 +407,7 @@
         });
         const resJson = await resp.json();
         document.getElementById("mensajeEstado").textContent = resJson.ok
-          ? `Sincronizado en Drive (${resJson.action || "ok"})`
+          ? `Sincronizado en Drive (${resJson.action || "ok"}) - ID: ${record.id}`
           : "Error en Drive: " + (resJson.error || "desconocido");
       } catch (err) {
         document.getElementById("mensajeEstado").textContent = "Error de red al sincronizar: " + err.message;
