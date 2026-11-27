@@ -172,7 +172,6 @@
 
     const ESQUEMA = {
       Impresoras: [
-        { name: "id", label: "ID (automático si se deja vacío)", type: "text", required: false, prefix: "EQ" },
         { name: "tipo", label: "Tipo", type: "text", value: "IMPRESORA" },
         { name: "marca", label: "Marca", type: "text", value: "HP" },
         { name: "modelo", label: "Modelo", type: "text", required: true },
@@ -187,7 +186,6 @@
         { name: "observaciones", label: "Observaciones", type: "textarea" }
       ],
       Movimientos_Equipos: [
-        { name: "id", label: "ID Movimiento (automático si se deja vacío)", type: "text", required: false, prefix: "MOV" },
         { name: "fecha", label: "Fecha exacta", type: "date", required: true },
         { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso Contratista", "Retiro Contratista", "Traslado Interno", "Daño / Falla"] },
         { name: "serial", label: "Serial / Activo equipo", type: "text", required: true },
@@ -200,7 +198,6 @@
         { name: "motivo", label: "Motivo / Diagnóstico", type: "textarea" }
       ],
       Kardex_Toner: [
-        { name: "id", label: "ID Registro (automático si se deja vacío)", type: "text", required: false, prefix: "TON" },
         { name: "fecha", label: "Fecha", type: "date", required: true },
         { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso", "Cambio"] },
         { name: "modelo_toner", label: "Modelo tóner", type: "text", required: true },
@@ -208,13 +205,10 @@
         { name: "remision", label: "N° Remisión contratista", type: "text" },
         { name: "estado_remision", label: "Estado remisión", type: "select", options: ["Con Remisión", "Pendiente Remisión", "N/A - Consumo"] },
         { name: "responsable", label: "Responsable (recepción / gestión)", type: "select", options: RESPONSABLES_ARCHIVO },
-        { name: "serial_impresora", label: "Serial impresora (opcional)", type: "text", required: false },
-        { name: "area", label: "Área (opcional en ingreso)", type: "text", required: false },
         { name: "gestion_contratista", label: "Gestión Surtilaser", type: "text" },
         { name: "observaciones", label: "Observaciones", type: "textarea" }
       ],
       Fusores: [
-        { name: "id", label: "ID Registro (automático si se deja vacío)", type: "text", required: false, prefix: "FUS" },
         { name: "fecha", label: "Fecha", type: "date", required: true },
         { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso", "Cambio", "Devolución Contratista"] },
         { name: "modelo_fusor", label: "Modelo fusor", type: "text", required: true },
@@ -229,7 +223,15 @@
       ]
     };
 
+    const PREFIJOS_ID = {
+      Impresoras: "EQ",
+      Movimientos_Equipos: "MOV",
+      Kardex_Toner: "TON",
+      Fusores: "FUS"
+    };
+
     let pestanaActual = "Impresoras";
+    let idEnEdicion = null;
     let estadoDatos = {
       Impresoras: [],
       Movimientos_Equipos: [],
@@ -242,28 +244,39 @@
     }
 
     function generarIdAutomatico() {
-      const cfg = ESQUEMA[pestanaActual]?.find(c => c.name === "id");
-      const prefijo = (cfg && cfg.prefix) || "REG";
+      const prefijo = PREFIJOS_ID[pestanaActual] || "REG";
       const stamp = Date.now().toString().slice(-6);
-      return `${prefijo}-${stamp}`;
+      const rand = Math.floor(10 + Math.random() * 89);
+      return `${prefijo}-${stamp}${rand}`;
     }
 
     function seleccionarPestana(nombre) {
       pestanaActual = nombre;
+      idEnEdicion = null;
       document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.tab === nombre);
       });
       document.getElementById("tablaTitulo").textContent = "Registros - " + nombre;
+      document.getElementById("mensajeEstado").textContent = "";
       renderFormulario();
       renderTabla();
     }
 
     function cambiarRol() {
-      renderFormulario();
+      renderFormulario(idEnEdicion ? buscarRegistroPorId(idEnEdicion) : null);
       renderTabla();
     }
 
+    function buscarRegistroPorId(id) {
+      return (estadoDatos[pestanaActual] || []).find(item => String(item.id).trim() === String(id).trim()) || null;
+    }
+
     function renderFormulario(registroEditar = null) {
+      idEnEdicion = registroEditar && registroEditar.id ? String(registroEditar.id) : null;
+      document.getElementById("formTitulo").textContent = idEnEdicion
+        ? "Editar Registro"
+        : "Registrar Nuevo";
+
       const campos = ESQUEMA[pestanaActual];
       const rol = document.getElementById("rolSelect").value;
       const cont = document.getElementById("camposDinamicos");
@@ -280,8 +293,12 @@
           ? registroEditar[c.name]
           : (c.value !== undefined ? c.value : (c.type === "date" ? hoyISO() : ""));
 
+        if (c.type === "date" && valorInicial && String(valorInicial).includes("T")) {
+          valorInicial = String(valorInicial).slice(0, 10);
+        }
+
         const soloLecturaContratista = rol === "Contratista Surtilaser" &&
-          !["id", "remision", "estado_remision", "gestion_contratista", "estado_ticket", "responsable", "responsable_hospital"].includes(c.name);
+          !["remision", "estado_remision", "gestion_contratista", "estado_ticket", "responsable", "responsable_hospital"].includes(c.name);
 
         let inputEl;
         if (c.type === "select") {
@@ -317,6 +334,7 @@
     }
 
     function limpiarFormulario() {
+      idEnEdicion = null;
       document.getElementById("mensajeEstado").textContent = "";
       renderFormulario(null);
     }
@@ -340,7 +358,10 @@
         filas.forEach((row, idx) => {
           html += "<tr>";
           campos.forEach(c => {
-            const val = row[c.name] ?? "";
+            let val = row[c.name] ?? "";
+            if (c.type === "date" && val && String(val).includes("T")) {
+              val = String(val).slice(0, 10);
+            }
             if (c.name === "foto_url" && String(val).startsWith("http")) {
               html += `<td><a href="${val}" target="_blank" rel="noopener"><img class="thumb" src="${val}" alt="Foto equipo" /></a></td>`;
             } else {
@@ -363,7 +384,7 @@
       });
       if (filas[indiceVisible]) {
         renderFormulario(filas[indiceVisible]);
-        document.getElementById("mensajeEstado").textContent = "Editando registro " + filas[indiceVisible].id;
+        document.getElementById("mensajeEstado").textContent = "Editando registro seleccionado";
       }
     }
 
@@ -375,9 +396,7 @@
         if (el.name) record[el.name] = el.value;
       });
 
-      if (!String(record.id || "").trim()) {
-        record.id = generarIdAutomatico();
-      }
+      record.id = idEnEdicion ? idEnEdicion : generarIdAutomatico();
 
       const lista = estadoDatos[pestanaActual] || [];
       const idxExistente = lista.findIndex(item => String(item.id).trim() === String(record.id).trim());
@@ -389,8 +408,12 @@
       estadoDatos[pestanaActual] = lista;
       renderTabla();
 
+      // Limpia el formulario inmediatamente para dejarlo listo para un nuevo registro
+      idEnEdicion = null;
+      renderFormulario(null);
+
       if (!APPS_SCRIPT_URL) {
-        document.getElementById("mensajeEstado").textContent = `Guardado localmente con ID ${record.id} (configura APPS_SCRIPT_URL para Google Drive).`;
+        document.getElementById("mensajeEstado").textContent = "Guardado localmente (configura APPS_SCRIPT_URL para Google Drive).";
         return;
       }
 
@@ -407,7 +430,7 @@
         });
         const resJson = await resp.json();
         document.getElementById("mensajeEstado").textContent = resJson.ok
-          ? `Sincronizado en Drive (${resJson.action || "ok"}) - ID: ${record.id}`
+          ? "Guardado y sincronizado en Google Drive."
           : "Error en Drive: " + (resJson.error || "desconocido");
       } catch (err) {
         document.getElementById("mensajeEstado").textContent = "Error de red al sincronizar: " + err.message;
