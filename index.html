@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestión Integral de Impresoras - HDCS & Surtilaser</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #0f4c81;
+      --primary-hover: #09355c;
+      --border: #d1d5db;
+      --ok: #065f46;
+      --ok-bg: #d1fae5;
+      --warn: #92400e;
+      --warn-bg: #fef3c7;
+      --danger: #991b1b;
+      --danger-bg: #fee2e2;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    header small { display: block; opacity: 0.9; font-size: 0.85rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    select, input, textarea, button {
+      font-size: 0.9rem;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #4b5563; }
+    button.secondary:hover { background: #374151; }
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
+    .status-bar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.88rem;
+    }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .b-ok { background: var(--ok-bg); color: var(--ok); }
+    .b-warn { background: var(--warn-bg); color: var(--warn); }
+    .b-danger { background: var(--danger-bg); color: var(--danger); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tab-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px 0; font-size: 1rem; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+    .field input, .field select, .field textarea { width: 100%; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: left; vertical-align: top; }
+    th { background: #f9fafb; font-weight: 700; }
+    img.thumb { width: 56px; height: 42px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); }
+    .msg { margin-top: 8px; font-size: 0.84rem; color: var(--primary); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Gestión Integral de Impresoras en Línea</h1>
+      <small>Hospital Departamental Centenario de Sevilla &amp; Surtilaser</small>
+    </div>
+    <div class="controls">
+      <label for="rolSelect" style="font-size:0.85rem;">Rol:</label>
+      <select id="rolSelect" onchange="cambiarRol()">
+        <option value="Supervisor Hospital">Supervisor Hospital</option>
+        <option value="Técnico de Campo">Técnico de Campo</option>
+        <option value="Contratista Surtilaser">Contratista Surtilaser</option>
+      </select>
+      <button class="secondary" onclick="sincronizarTodo()">Actualizar desde Drive</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="status-bar">
+      <div>
+        <strong>Base de datos Google Sheets:</strong>
+        <span id="estadoConexion" class="badge b-warn">Sin URL configurada (modo local)</span>
+      </div>
+      <div id="resumenConteo">Impresoras: 0 | Movimientos: 0 | Tóner: 0 | Fusores: 0</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="Impresoras" onclick="seleccionarPestana('Impresoras')">Inventario y Fotos</button>
+      <button class="tab-btn" data-tab="Movimientos_Equipos" onclick="seleccionarPestana('Movimientos_Equipos')">Ingreso / Retiro Equipos</button>
+      <button class="tab-btn" data-tab="Kardex_Toner" onclick="seleccionarPestana('Kardex_Toner')">Tóner y Remisiones</button>
+      <button class="tab-btn" data-tab="Fusores" onclick="seleccionarPestana('Fusores')">Fusores y Repuestos</button>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2 id="formTitulo">Registrar / Actualizar Equipo</h2>
+        <form id="registroForm" onsubmit="guardarFormulario(event)">
+          <div id="camposDinamicos"></div>
+          <button type="submit" id="btnGuardar" style="width:100%; margin-top:6px;">Guardar en Google Drive</button>
+          <button type="button" class="secondary" onclick="limpiarFormulario()" style="width:100%; margin-top:6px;">Limpiar formulario</button>
+          <div id="mensajeEstado" class="msg"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+          <h2 id="tablaTitulo" style="margin:0;">Registros</h2>
+          <input id="buscador" type="text" placeholder="Buscar por serial, remisión, área o modelo..." oninput="renderTabla()" style="min-width:240px;" />
+        </div>
+        <div class="table-wrap">
+          <table id="tablaDatos"></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // PEGA AQUI LA URL TERMINADA EN /exec DE TU GOOGLE APPS SCRIPT
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3C_Z9mRLu7MvGXcvPbK1qwoW-5YFlt5uEScuEdFqQyI38z5l2SFb9D7VqjRsOQpLp/exec";
+
+    const ESQUEMA = {
+      Impresoras: [
+        { name: "id", label: "ID (ej. EQ-01)", type: "text", required: true },
+        { name: "tipo", label: "Tipo", type: "text", value: "IMPRESORA" },
+        { name: "marca", label: "Marca", type: "text", value: "HP" },
+        { name: "modelo", label: "Modelo", type: "text", required: true },
+        { name: "serial", label: "Serial / Activo", type: "text", required: true },
+        { name: "area", label: "Área", type: "text", required: true },
+        { name: "ubicacion", label: "Ubicación exacta", type: "text" },
+        { name: "estado", label: "Estado", type: "select", options: ["Operativa", "En Taller", "Disponible Stock", "Retirada Contratista"] },
+        { name: "consumible", label: "Consumible (ej. TONER 55X)", type: "text" },
+        { name: "foto_url", label: "URL de Foto (Google Drive / Imagen)", type: "text" },
+        { name: "fecha_movimiento", label: "Fecha movimiento", type: "date" },
+        { name: "responsable", label: "Responsable", type: "text" },
+        { name: "observaciones", label: "Observaciones", type: "textarea" }
+      ],
+      Movimientos_Equipos: [
+        { name: "id", label: "ID Movimiento (ej. MOV-01)", type: "text", required: true },
+        { name: "fecha", label: "Fecha exacta", type: "date", required: true },
+        { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso Contratista", "Retiro Contratista", "Traslado Interno", "Daño / Falla"] },
+        { name: "serial", label: "Serial / Activo equipo", type: "text", required: true },
+        { name: "marca_modelo", label: "Marca y modelo", type: "text", required: true },
+        { name: "area_destino", label: "Área origen / destino", type: "text", required: true },
+        { name: "remision", label: "N° Remisión o Acta", type: "text", required: true },
+        { name: "estado_ticket", label: "Estado ticket", type: "select", options: ["Abierto", "En gestión contratista", "Cerrado"] },
+        { name: "responsable_hospital", label: "Responsable hospital", type: "text" },
+        { name: "gestion_contratista", label: "Respuesta / Gestión Surtilaser", type: "textarea" },
+        { name: "motivo", label: "Motivo / Diagnóstico", type: "textarea" }
+      ],
+      Kardex_Toner: [
+        { name: "id", label: "ID Registro (ej. TON-01)", type: "text", required: true },
+        { name: "fecha", label: "Fecha", type: "date", required: true },
+        { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso", "Cambio"] },
+        { name: "modelo_toner", label: "Modelo tóner", type: "text", required: true },
+        { name: "cantidad", label: "Cantidad", type: "number", required: true },
+        { name: "remision", label: "N° Remisión contratista", type: "text" },
+        { name: "estado_remision", label: "Estado remisión", type: "select", options: ["Con Remisión", "Pendiente Remisión", "N/A - Consumo"] },
+        { name: "serial_impresora", label: "Serial impresora", type: "text" },
+        { name: "area", label: "Área", type: "text", required: true },
+        { name: "responsable", label: "Responsable", type: "text" },
+        { name: "gestion_contratista", label: "Gestión Surtilaser", type: "text" },
+        { name: "observaciones", label: "Observaciones", type: "textarea" }
+      ],
+      Fusores: [
+        { name: "id", label: "ID Registro (ej. FUS-01)", type: "text", required: true },
+        { name: "fecha", label: "Fecha", type: "date", required: true },
+        { name: "tipo_movimiento", label: "Tipo movimiento", type: "select", options: ["Ingreso", "Cambio", "Devolución Contratista"] },
+        { name: "modelo_fusor", label: "Modelo fusor", type: "text", required: true },
+        { name: "cantidad", label: "Cantidad", type: "number", required: true },
+        { name: "estado_pieza", label: "Estado pieza", type: "select", options: ["Bueno", "Malo"] },
+        { name: "remision", label: "N° Remisión", type: "text" },
+        { name: "serial_impresora", label: "Serial impresora", type: "text" },
+        { name: "area", label: "Área", type: "text" },
+        { name: "responsable", label: "Responsable", type: "text" },
+        { name: "gestion_contratista", label: "Gestión Surtilaser", type: "text" },
+        { name: "observaciones", label: "Observaciones", type: "textarea" }
+      ]
+    };
+
+    let pestanaActual = "Impresoras";
+    let estadoDatos = {
+      Impresoras: [],
+      Movimientos_Equipos: [],
+      Kardex_Toner: [],
+      Fusores: []
+    };
+
+    function seleccionarPestana(nombre) {
+      pestanaActual = nombre;
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === nombre);
+      });
+      document.getElementById("tablaTitulo").textContent = "Registros - " + nombre;
+      renderFormulario();
+      renderTabla();
+    }
+
+    function cambiarRol() {
+      renderFormulario();
+      renderTabla();
+    }
+
+    function renderFormulario(registroEditar = null) {
+      const campos = ESQUEMA[pestanaActual];
+      const rol = document.getElementById("rolSelect").value;
+      const cont = document.getElementById("camposDinamicos");
+      cont.innerHTML = "";
+
+      campos.forEach(c => {
+        const div = document.createElement("div");
+        div.className = "field";
+        const lbl = document.createElement("label");
+        lbl.textContent = c.label + (c.required ? " *" : "");
+        div.appendChild(lbl);
+
+        const valorInicial = registroEditar && registroEditar[c.name] !== undefined
+          ? registroEditar[c.name]
+          : (c.value || "");
+
+        const soloLecturaContratista = rol === "Contratista Surtilaser" &&
+          !["id", "remision", "estado_remision", "gestion_contratista", "estado_ticket"].includes(c.name);
+
+        let inputEl;
+        if (c.type === "select") {
+          inputEl = document.createElement("select");
+          (c.options || []).forEach(opt => {
+            const o = document.createElement("option");
+            o.value = opt;
+            o.textContent = opt;
+            if (String(valorInicial) === opt) o.selected = true;
+            inputEl.appendChild(o);
+          });
+        } else if (c.type === "textarea") {
+          inputEl = document.createElement("textarea");
+          inputEl.rows = 2;
+          inputEl.value = valorInicial;
+        } else {
+          inputEl = document.createElement("input");
+          inputEl.type = c.type;
+          inputEl.value = valorInicial;
+        }
+
+        inputEl.name = c.name;
+        if (c.required) inputEl.required = true;
+        if (soloLecturaContratista) inputEl.disabled = true;
+
+        div.appendChild(inputEl);
+        cont.appendChild(div);
+      });
+    }
+
+    function limpiarFormulario() {
+      document.getElementById("mensajeEstado").textContent = "";
+      renderFormulario(null);
+    }
+
+    function renderTabla() {
+      const tabla = document.getElementById("tablaDatos");
+      const filtro = document.getElementById("buscador").value.trim().toLowerCase();
+      const campos = ESQUEMA[pestanaActual];
+      const filas = (estadoDatos[pestanaActual] || []).filter(row => {
+        if (!filtro) return true;
+        return Object.values(row).some(v => String(v || "").toLowerCase().includes(filtro));
+      });
+
+      let html = "<thead><tr>";
+      campos.forEach(c => { html += `<th>${c.label}</th>`; });
+      html += "<th>Acción</th></tr></thead><tbody>";
+
+      if (filas.length === 0) {
+        html += `<tr><td colspan="${campos.length + 1}" style="color:#6b7280;">Sin registros en esta pestaña.</td></tr>`;
+      } else {
+        filas.forEach((row, idx) => {
+          html += "<tr>";
+          campos.forEach(c => {
+            const val = row[c.name] ?? "";
+            if (c.name === "foto_url" && String(val).startsWith("http")) {
+              html += `<td><a href="${val}" target="_blank" rel="noopener"><img class="thumb" src="${val}" alt="Foto equipo" /></a></td>`;
+            } else {
+              html += `<td>${escapeHtml(String(val))}</td>`;
+            }
+          });
+          html += `<td><button type="button" onclick="editarFila(${idx})">Editar</button></td></tr>`;
+        });
+      }
+      html += "</tbody>";
+      tabla.innerHTML = html;
+      actualizarResumen();
+    }
+
+    function editarFila(indiceVisible) {
+      const filtro = document.getElementById("buscador").value.trim().toLowerCase();
+      const filas = (estadoDatos[pestanaActual] || []).filter(row => {
+        if (!filtro) return true;
+        return Object.values(row).some(v => String(v || "").toLowerCase().includes(filtro));
+      });
+      if (filas[indiceVisible]) {
+        renderFormulario(filas[indiceVisible]);
+        document.getElementById("mensajeEstado").textContent = "Editando registro " + filas[indiceVisible].id;
+      }
+    }
+
+    async function guardarFormulario(e) {
+      e.preventDefault();
+      const form = e.target;
+      const record = {};
+      form.querySelectorAll("input, select, textarea").forEach(el => {
+        if (el.name) record[el.name] = el.value;
+      });
+
+      const lista = estadoDatos[pestanaActual] || [];
+      const idxExistente = lista.findIndex(item => String(item.id).trim() === String(record.id).trim());
+      if (idxExistente >= 0) {
+        lista[idxExistente] = { ...lista[idxExistente], ...record };
+      } else {
+        lista.push(record);
+      }
+      estadoDatos[pestanaActual] = lista;
+      renderTabla();
+
+      if (!APPS_SCRIPT_URL) {
+        document.getElementById("mensajeEstado").textContent = "Guardado localmente (configura APPS_SCRIPT_URL para guardar en Google Drive).";
+        return;
+      }
+
+      try {
+        document.getElementById("mensajeEstado").textContent = "Guardando en Google Drive...";
+        const resp = await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            sheet: pestanaActual,
+            action: "upsert",
+            record: record
+          })
+        });
+        const resJson = await resp.json();
+        document.getElementById("mensajeEstado").textContent = resJson.ok
+          ? `Sincronizado en Drive (${resJson.action || "ok"})`
+          : "Error en Drive: " + (resJson.error || "desconocido");
+      } catch (err) {
+        document.getElementById("mensajeEstado").textContent = "Error de red al sincronizar: " + err.message;
+      }
+    }
+
+    async function sincronizarTodo() {
+      const badge = document.getElementById("estadoConexion");
+      if (!APPS_SCRIPT_URL) {
+        badge.className = "badge b-warn";
+        badge.textContent = "Sin URL configurada (modo local)";
+        renderTabla();
+        return;
+      }
+      try {
+        badge.className = "badge b-warn";
+        badge.textContent = "Sincronizando...";
+        const resp = await fetch(APPS_SCRIPT_URL);
+        const json = await resp.json();
+        if (!json.ok) throw new Error(json.error || "Error al leer datos");
+        estadoDatos = {
+          Impresoras: json.data.Impresoras || [],
+          Movimientos_Equipos: json.data.Movimientos_Equipos || [],
+          Kardex_Toner: json.data.Kardex_Toner || [],
+          Fusores: json.data.Fusores || []
+        };
+        badge.className = "badge b-ok";
+        badge.textContent = "Conectado a Google Sheets";
+        renderTabla();
+      } catch (err) {
+        badge.className = "badge b-danger";
+        badge.textContent = "Error de conexión";
+        document.getElementById("mensajeEstado").textContent = err.message;
+      }
+    }
+
+    function actualizarResumen() {
+      document.getElementById("resumenConteo").textContent =
+        `Impresoras: ${estadoDatos.Impresoras.length} | ` +
+        `Movimientos: ${estadoDatos.Movimientos_Equipos.length} | ` +
+        `Tóner: ${estadoDatos.Kardex_Toner.length} | ` +
+        `Fusores: ${estadoDatos.Fusores.length}`;
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    renderFormulario();
+    sincronizarTodo();
+  </script>
+</body>
+</html>
