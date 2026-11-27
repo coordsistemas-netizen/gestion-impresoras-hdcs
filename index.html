@@ -65,7 +65,7 @@
       gap: 8px;
       font-size: 0.88rem;
     }
-    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; display: inline-block; }
     .b-ok { background: var(--ok-bg); color: var(--ok); }
     .b-warn { background: var(--warn-bg); color: var(--warn); }
     .b-danger { background: var(--danger-bg); color: var(--danger); }
@@ -98,6 +98,64 @@
     th { background: #f9fafb; font-weight: 700; }
     img.thumb { width: 56px; height: 42px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); }
     .msg { margin-top: 8px; font-size: 0.84rem; color: var(--primary); font-weight: 600; }
+    .alert-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .alert-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .alert-header h2 { margin: 0; font-size: 1rem; }
+    .stock-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .stock-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fafafa;
+    }
+    .stock-card.low { border-color: #f59e0b; background: #fffbeb; }
+    .stock-card.critical { border-color: #ef4444; background: #fef2f2; }
+    .stock-card.healthy { border-color: #10b981; background: #ecfdf5; }
+    .stock-model { font-weight: 700; font-size: 0.95rem; margin-bottom: 4px; }
+    .stock-qty { font-size: 1.2rem; font-weight: 800; margin: 4px 0; }
+    .stock-meta { font-size: 0.78rem; color: var(--muted); }
+    .feed-box {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .feed-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px dashed #e5e7eb;
+      font-size: 0.84rem;
+    }
+    .feed-item:last-child { border-bottom: none; }
+    .banner-contratista {
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      color: #1e3a8a;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 0.86rem;
+    }
   </style>
 </head>
 <body>
@@ -126,6 +184,28 @@
       <div id="resumenConteo">Impresoras: 0 | Movimientos: 0 | Tóner: 0 | Fusores: 0</div>
     </div>
 
+    <div id="bannerContratista" class="banner-contratista" style="display:none;"></div>
+
+    <div id="panelAlertasToner" class="alert-panel" style="display:none;">
+      <div class="alert-header">
+        <div>
+          <h2>Tablero de Stock, Faltantes y Novedades para Surtilaser</h2>
+          <small style="color:var(--muted);">Calcula saldo real (Ingresos menos Cambios/Retiros), alerta cuando hay faltantes o stock bajo (&le; 2 unidades) y avisa movimientos recientes.</small>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <label for="umbralStock" style="font-size:0.82rem; font-weight:600; color:var(--muted);">Alerta stock &le;</label>
+          <input id="umbralStock" type="number" min="0" value="2" style="width:68px;" oninput="renderAlertasToner()" />
+          <button type="button" class="secondary" onclick="copiarResumenContratista()">Copiar aviso para Surtilaser</button>
+        </div>
+      </div>
+      <div id="tarjetasStockToner" class="stock-grid"></div>
+      <div class="feed-box">
+        <strong style="font-size:0.86rem;">Últimos movimientos y alertas activas:</strong>
+        <div id="feedMovimientosToner" style="margin-top:6px;"></div>
+        <div id="mensajeCopia" class="msg"></div>
+      </div>
+    </div>
+
     <div class="tabs">
       <button class="tab-btn active" data-tab="Impresoras" onclick="seleccionarPestana('Impresoras')">Inventario y Fotos</button>
       <button class="tab-btn" data-tab="Movimientos_Equipos" onclick="seleccionarPestana('Movimientos_Equipos')">Ingreso / Retiro Equipos</button>
@@ -135,7 +215,7 @@
 
     <div class="grid">
       <div class="card">
-        <h2 id="formTitulo">Registrar / Actualizar</h2>
+        <h2 id="formTitulo">Registrar Nuevo</h2>
         <form id="registroForm" onsubmit="guardarFormulario(event)">
           <div id="camposDinamicos"></div>
           <button type="submit" id="btnGuardar" style="width:100%; margin-top:6px;">Guardar en Google Drive</button>
@@ -147,7 +227,7 @@
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
           <h2 id="tablaTitulo" style="margin:0;">Registros</h2>
-          <input id="buscador" type="text" placeholder="Buscar por serial, remisión, área o modelo..." oninput="renderTabla()" style="min-width:240px;" />
+          <input id="buscador" type="text" placeholder="Buscar por remisión, modelo o responsable..." oninput="renderTabla()" style="min-width:240px;" />
         </div>
         <div class="table-wrap">
           <table id="tablaDatos"></table>
@@ -158,7 +238,7 @@
 
   <script>
     // PEGA AQUI LA URL TERMINADA EN /exec DE TU GOOGLE APPS SCRIPT
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby3C_Z9mRLu7MvGXcvPbK1qwoW-5YFlt5uEScuEdFqQyI38z5l2SFb9D7VqjRsOQpLp/exec";
+    const APPS_SCRIPT_URL = "";
 
     const RESPONSABLES_ARCHIVO = [
       "",
@@ -232,6 +312,7 @@
 
     let pestanaActual = "Impresoras";
     let idEnEdicion = null;
+    let ultimoMovimientoToner = null;
     let estadoDatos = {
       Impresoras: [],
       Movimientos_Equipos: [],
@@ -258,17 +339,189 @@
       });
       document.getElementById("tablaTitulo").textContent = "Registros - " + nombre;
       document.getElementById("mensajeEstado").textContent = "";
+      renderBannerContratista();
+      renderAlertasToner();
       renderFormulario();
       renderTabla();
     }
 
     function cambiarRol() {
+      renderBannerContratista();
+      renderAlertasToner();
       renderFormulario(idEnEdicion ? buscarRegistroPorId(idEnEdicion) : null);
       renderTabla();
     }
 
     function buscarRegistroPorId(id) {
       return (estadoDatos[pestanaActual] || []).find(item => String(item.id).trim() === String(id).trim()) || null;
+    }
+
+    function calcularSaldosToner() {
+      const saldos = {};
+      (estadoDatos.Kardex_Toner || []).forEach(row => {
+        const modelo = String(row.modelo_toner || "").trim().toUpperCase();
+        if (!modelo) return;
+        const cant = Number(row.cantidad || 0);
+        const tipo = String(row.tipo_movimiento || "").trim();
+        if (!saldos[modelo]) {
+          saldos[modelo] = {
+            modelo: modelo,
+            ingresos: 0,
+            salidas: 0,
+            saldo: 0,
+            pendientesRemision: 0,
+            ultimoMovimiento: ""
+          };
+        }
+        if (tipo === "Ingreso") {
+          saldos[modelo].ingresos += cant;
+        } else {
+          saldos[modelo].salidas += cant;
+        }
+        saldos[modelo].saldo = saldos[modelo].ingresos - saldos[modelo].salidas;
+        if (String(row.estado_remision || "").includes("Pendiente")) {
+          saldos[modelo].pendientesRemision += 1;
+        }
+        const fechaStr = String(row.fecha || "").slice(0, 10);
+        saldos[modelo].ultimoMovimiento = `${fechaStr} (${tipo} ${cant})`;
+      });
+      return Object.values(saldos).sort((a, b) => a.saldo - b.saldo);
+    }
+
+    function renderBannerContratista() {
+      const rol = document.getElementById("rolSelect").value;
+      const banner = document.getElementById("bannerContratista");
+      const saldos = calcularSaldosToner();
+      const umbral = Number(document.getElementById("umbralStock")?.value ?? 2);
+      const faltantes = saldos.filter(s => s.saldo <= umbral);
+      const pendientes = (estadoDatos.Kardex_Toner || []).filter(r => String(r.estado_remision || "").includes("Pendiente")).length;
+
+      if (rol === "Contratista Surtilaser" || pestanaActual === "Kardex_Toner") {
+        let partes = [];
+        if (faltantes.length > 0) {
+          partes.push(`<strong>Alerta de tóner para reposición:</strong> ${faltantes.map(f => `${f.modelo} (Saldo: ${f.saldo})`).join(", ")}`);
+        } else {
+          partes.push("Sin alertas críticas de stock bajo en tóner.");
+        }
+        if (pendientes > 0) {
+          partes.push(`<strong>Remisiones pendientes:</strong> ${pendientes}`);
+        }
+        if (ultimoMovimientoToner) {
+          partes.push(`<strong>Último movimiento reportado:</strong> ${ultimoMovimientoToner.tipo_movimiento} de ${ultimoMovimientoToner.cantidad} und de ${ultimoMovimientoToner.modelo_toner} (${ultimoMovimientoToner.fecha})`);
+        }
+        banner.innerHTML = partes.join(" &nbsp;|&nbsp; ");
+        banner.style.display = "block";
+      } else {
+        banner.style.display = "none";
+      }
+    }
+
+    function renderAlertasToner() {
+      const panel = document.getElementById("panelAlertasToner");
+      const rol = document.getElementById("rolSelect").value;
+      if (pestanaActual !== "Kardex_Toner" && rol !== "Contratista Surtilaser") {
+        panel.style.display = "none";
+        return;
+      }
+      panel.style.display = "block";
+
+      const umbral = Number(document.getElementById("umbralStock").value ?? 2);
+      const saldos = calcularSaldosToner();
+      const grid = document.getElementById("tarjetasStockToner");
+
+      if (saldos.length === 0) {
+        grid.innerHTML = `<div style="color:var(--muted); font-size:0.86rem;">Aún no hay movimientos de tóner registrados para calcular existencias.</div>`;
+      } else {
+        grid.innerHTML = saldos.map(item => {
+          let cls = "healthy";
+          let badgeText = "Stock OK";
+          let badgeCls = "b-ok";
+          if (item.saldo <= 0) {
+            cls = "critical";
+            badgeText = "AGOTADO / FALTANTE";
+            badgeCls = "b-danger";
+          } else if (item.saldo <= umbral) {
+            cls = "low";
+            badgeText = "PEDIR REPOSICIÓN";
+            badgeCls = "b-warn";
+          }
+          return `
+            <div class="stock-card ${cls}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="stock-model">${escapeHtml(item.modelo)}</span>
+                <span class="badge ${badgeCls}">${badgeText}</span>
+              </div>
+              <div class="stock-qty">${item.saldo} <span style="font-size:0.8rem; font-weight:600;">und disponibles</span></div>
+              <div class="stock-meta">Ingresos: ${item.ingresos} | Cambios/Salidas: ${item.salidas}</div>
+              <div class="stock-meta">Último: ${escapeHtml(item.ultimoMovimiento || "-")}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      const feed = document.getElementById("feedMovimientosToner");
+      const recientes = [...(estadoDatos.Kardex_Toner || [])].reverse().slice(0, 6);
+      if (recientes.length === 0) {
+        feed.innerHTML = `<div style="color:var(--muted); font-size:0.84rem;">Sin movimientos recientes.</div>`;
+      } else {
+        feed.innerHTML = recientes.map(r => {
+          const fecha = String(r.fecha || "").slice(0, 10);
+          const tipo = r.tipo_movimiento || "Movimiento";
+          const modelo = r.modelo_toner || "";
+          const cant = r.cantidad || 0;
+          const resp = r.responsable || "Sin responsable";
+          const rem = r.remision ? `Remisión: ${r.remision}` : "Sin remisión";
+          const esPendiente = String(r.estado_remision || "").includes("Pendiente");
+          const tag = esPendiente
+            ? `<span class="badge b-warn">Pendiente Remisión</span>`
+            : `<span class="badge b-ok">${escapeHtml(r.estado_remision || "Registrado")}</span>`;
+          return `
+            <div class="feed-item">
+              <div>
+                <strong>${escapeHtml(fecha)}</strong> — <strong>${escapeHtml(tipo)}</strong> de <strong>${escapeHtml(String(cant))}</strong> und de <strong>${escapeHtml(modelo)}</strong>
+                <span style="color:var(--muted);">(${escapeHtml(rem)} · Resp: ${escapeHtml(resp)})</span>
+              </div>
+              <div>${tag}</div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    function construirTextoAvisoContratista() {
+      const umbral = Number(document.getElementById("umbralStock")?.value ?? 2);
+      const saldos = calcularSaldosToner();
+      const alertas = saldos.filter(s => s.saldo <= umbral);
+      const lineas = [
+        "AVISO SURTILASER - CONTROL DE TÓNER (HDCS)",
+        `Fecha corte: ${hoyISO()}`
+      ];
+      if (ultimoMovimientoToner) {
+        lineas.push(
+          `Último movimiento: ${ultimoMovimientoToner.tipo_movimiento} | Modelo: ${ultimoMovimientoToner.modelo_toner} | Cantidad: ${ultimoMovimientoToner.cantidad} | Resp: ${ultimoMovimientoToner.responsable || "-"}`
+        );
+      }
+      if (alertas.length > 0) {
+        lineas.push("Tóners con faltante o stock bajo:");
+        alertas.forEach(a => {
+          lineas.push(`- ${a.modelo}: saldo actual ${a.saldo} und (Ingresos: ${a.ingresos}, Cambios/Salidas: ${a.salidas})`);
+        });
+      } else {
+        lineas.push("Estado de stock: sin modelos por debajo del umbral configurado.");
+      }
+      return lineas.join("
+");
+    }
+
+    async function copiarResumenContratista() {
+      const texto = construirTextoAvisoContratista();
+      const msgEl = document.getElementById("mensajeCopia");
+      try {
+        await navigator.clipboard.writeText(texto);
+        msgEl.textContent = "Aviso copiado al portapapeles listo para enviar a Surtilaser.";
+      } catch (e) {
+        msgEl.textContent = texto;
+      }
     }
 
     function renderFormulario(registroEditar = null) {
@@ -374,6 +627,8 @@
       html += "</tbody>";
       tabla.innerHTML = html;
       actualizarResumen();
+      renderAlertasToner();
+      renderBannerContratista();
     }
 
     function editarFila(indiceVisible) {
@@ -406,9 +661,13 @@
         lista.push(record);
       }
       estadoDatos[pestanaActual] = lista;
+
+      if (pestanaActual === "Kardex_Toner") {
+        ultimoMovimientoToner = { ...record };
+      }
+
       renderTabla();
 
-      // Limpia el formulario inmediatamente para dejarlo listo para un nuevo registro
       idEnEdicion = null;
       renderFormulario(null);
 
@@ -457,6 +716,9 @@
           Kardex_Toner: json.data.Kardex_Toner || [],
           Fusores: json.data.Fusores || []
         };
+        if (estadoDatos.Kardex_Toner.length > 0) {
+          ultimoMovimientoToner = estadoDatos.Kardex_Toner[estadoDatos.Kardex_Toner.length - 1];
+        }
         badge.className = "badge b-ok";
         badge.textContent = "Conectado a Google Sheets";
         renderTabla();
@@ -483,6 +745,8 @@
         .replace(/"/g, "&quot;");
     }
 
+    renderBannerContratista();
+    renderAlertasToner();
     renderFormulario();
     sincronizarTodo();
   </script>
