@@ -74,6 +74,19 @@
     .b-ok { background: var(--ok-bg); color: var(--ok); }
     .b-warn { background: var(--warn-bg); color: var(--warn); }
     .b-danger { background: var(--danger-bg); color: var(--danger); }
+    @keyframes alertaPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.42; transform: scale(0.985); }
+    }
+    .blink-warn {
+      animation: alertaPulse 1.15s ease-in-out infinite;
+    }
+    .blink-danger {
+      animation: alertaPulse 0.75s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .blink-warn, .blink-danger { animation: none; }
+    }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
     .tab-btn {
       background: var(--card);
@@ -529,6 +542,7 @@
           partes.push(`<strong>Último movimiento:</strong> ${ultimoMovimientoToner.tipo_movimiento} de ${ultimoMovimientoToner.cantidad} und de ${ultimoMovimientoToner.modelo_toner} (${ultimoMovimientoToner.fecha})`);
         }
         banner.innerHTML = partes.join(" &nbsp;|&nbsp; ");
+        banner.classList.toggle("blink-warn", faltantes.length > 0);
         banner.style.display = "block";
       } else {
         banner.style.display = "none";
@@ -555,13 +569,13 @@
           let badgeText = "Stock OK";
           let badgeCls = "b-ok";
           if (item.saldo <= 0) {
-            cls = "critical";
+            cls = "critical blink-danger";
             badgeText = "AGOTADO / FALTANTE";
-            badgeCls = "b-danger";
+            badgeCls = "b-danger blink-danger";
           } else if (item.saldo <= item.minimo) {
-            cls = "low";
+            cls = "low blink-warn";
             badgeText = "PEDIR REPOSICIÓN";
-            badgeCls = "b-warn";
+            badgeCls = "b-warn blink-warn";
           }
           return `
             <div class="stock-card ${cls}">
@@ -631,7 +645,7 @@
       } else {
         lineas.push("Estado de stock: todos los modelos están por encima de su mínimo configurado.");
       }
-      return lineas.join("\\n");
+      return lineas.join("\n");
     }
 
     async function copiarResumenContratista() {
